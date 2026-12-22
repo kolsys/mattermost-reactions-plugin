@@ -3,8 +3,10 @@ package main
 import (
 	"sync"
 
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
 	"github.com/mattermost/mattermost/server/public/pluginapi"
+	"github.com/pkg/errors"
 )
 
 // Plugin implements the interface expected by the Mattermost server to communicate between the server and plugin processes.
@@ -18,10 +20,26 @@ type Plugin struct {
 	// configuration is the active plugin configuration. Consult getConfiguration and
 	// setConfiguration for usage.
 	configuration *configuration
-	botID string
+	botID         string
+
+	// postLocks serializes the handling of reactions to one post: two reactions that arrive
+	// together must not both find "no notification yet" and create two of them.
+	postLocks keyedMutex
 }
 
 func (p *Plugin) OnActivate() error {
+	p.client = pluginapi.NewClient(p.API, p.Driver)
+
+	botID, err := p.client.Bot.EnsureBot(&model.Bot{
+		Username:    "reactions",
+		DisplayName: "Reactions",
+		Description: "A bot account created by the Mattermost reactions plugin.",
+	}, pluginapi.ProfileImagePath("/assets/icon.png"))
+	if err != nil {
+		return errors.Wrap(err, "failed to ensure the reactions bot")
+	}
+	p.botID = botID
+
 	p.RegisterCommands()
 	return nil
 }

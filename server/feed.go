@@ -2,76 +2,124 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
+	"strings"
+
 	"github.com/mattermost/mattermost/server/public/model"
-	"golang.org/x/exp/maps"
 )
 
 const REACTION_KEY = "ract:"
 const REACTION_OFF_KEY = "off:"
 const REACTIONS_DELETED_MSG = "(Reactions deleted)"
 
-func (p *Plugin) getUsername(userID string) string {
+// Props of a notification post.
+const (
+	propSentByPlugin   = "sent_by_plugin"
+	propReactionOffset = "reaction_offset"
+	// propReactionPostID is the post the reactions belong to. The feed page reads it; notifications
+	// made before 0.1.5 do not have it, for them the id is taken from the link in the message.
+	propReactionPostID = "reaction_post_id"
+)
+
+// mention returns "@username", or fallback when the user cannot be loaded.
+func (p *Plugin) mention(userID, fallback string) string {
 	user, err := p.API.GetUser(userID)
-	if err != nil {
-		p.API.LogError(
-			"Failed to query user",
-			"user_id", userID,
-			"error", err.Error(),
-		)
-		return ""
+	if err != nil || user.Username == "" {
+		if err != nil {
+			p.API.LogError("Failed to query user", "user_id", userID, "error", err.Error())
+		}
+		return fallback
 	}
-	return user.Username
+	return "@" + user.Username
 }
 
+// buildReactionsMessage describes the reactions that count: all of them, or with needOffset only
+// those made at or after offset. The reactions of the post's author do not make them a "reactor"
+// but still show in the counters.
+//
+// Reactors and emojis are listed in the order they first appeared, so the text does not reshuffle
+// when the notification is updated.
 func (p *Plugin) buildReactionsMessage(reactions []*model.Reaction, userID string, offset int64, needOffset bool) string {
-	if len(reactions) == 0 {
-		return REACTIONS_DELETED_MSG
-	}
-
-	rStats := make(map[string]int16)
-	uniqueReactors := make(map[string]bool)
+	counted := make([]*model.Reaction, 0, len(reactions))
 	for _, r := range reactions {
 		if !needOffset || r.CreateAt >= offset {
-			if r.UserId != userID {
-				uniqueReactors[r.UserId] = true
-			}
-			if val, ok := rStats[r.EmojiName]; ok {
-				rStats[r.EmojiName] = val + 1
-			} else {
-				rStats[r.EmojiName] = 1
-			}
+			counted = append(counted, r)
 		}
 	}
+	sort.SliceStable(counted, func(i, j int) bool {
+		if counted[i].CreateAt != counted[j].CreateAt {
+			return counted[i].CreateAt < counted[j].CreateAt
+		}
+		if counted[i].UserId != counted[j].UserId {
+			return counted[i].UserId < counted[j].UserId
+		}
+		return counted[i].EmojiName < counted[j].EmojiName
+	})
 
-	reactors := maps.Keys(uniqueReactors)
+	var reactors, emojis []string
+	seenReactor := make(map[string]bool)
+	emojiCount := make(map[string]int)
+	for _, r := range counted {
+		if r.UserId != userID && !seenReactor[r.UserId] {
+			seenReactor[r.UserId] = true
+			reactors = append(reactors, r.UserId)
+		}
+		if emojiCount[r.EmojiName] == 0 {
+			emojis = append(emojis, r.EmojiName)
+		}
+		emojiCount[r.EmojiName]++
+	}
 
-	firstReactor := "Someone"
-	secondReactor := ""
-	if len(reactors) > 0 {
-		firstReactor = "@" + p.getUsername(reactors[0])
-	} else {
+	if len(reactors) == 0 {
 		return REACTIONS_DELETED_MSG
 	}
-	if len(reactors) == 2 {
-		secondReactor = " and @" + p.getUsername(reactors[1])
-	} else if len(reactors) > 1 {
-		secondReactor = " and several others"
+
+	who := p.mention(reactors[0], "Someone")
+	switch {
+	case len(reactors) == 2:
+		who += " and " + p.mention(reactors[1], "someone else")
+	case len(reactors) > 2:
+		who += " and several others"
 	}
 
-	emojis := ""
-
-	for emoji, val := range(rStats) {
-		emojis = fmt.Sprintf("%s:%s: %d ", emojis, emoji, val)
+	counters := make([]string, 0, len(emojis))
+	for _, emoji := range emojis {
+		counters = append(counters, fmt.Sprintf(":%s: %d", emoji, emojiCount[emoji]))
 	}
-	return fmt.Sprintf("%s%s reacted to your message\n%s", firstReactor, secondReactor, emojis)
+
+	return fmt.Sprintf("%s reacted to your message\n%s", who, strings.Join(counters, " "))
+}
+
+// notifiable reports whether reactions to the post should notify its author. Posts of bots, of
+// incoming webhooks and system messages have no person behind them who wrote the text.
+func (p *Plugin) notifiable(post *model.Post) bool {
+	if strings.HasPrefix(post.Type, model.PostSystemMessagePrefix) {
+		return false
+	}
+	if post.GetProp("from_webhook") == "true" || post.GetProp("from_bot") == "true" {
+		return false
+	}
+
+	author, err := p.API.GetUser(post.UserId)
+	if err != nil {
+		// not a reason to lose a notification
+		p.API.LogError("Failed to query post author", "user_id", post.UserId, "error", err.Error())
+		return true
+	}
+	return !author.IsBot
 }
 
 func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
+	// One reaction to a post at a time: the notification is found through a KV key and created when
+	// the key is absent, and two concurrent reactions would both create one.
+	unlock := p.postLocks.Lock(reaction.PostId)
+	defer unlock()
+
 	configuration := p.getConfiguration()
 
 	delay := int64(configuration.NotificationDelay)
-	needOffset := bool(configuration.ShowOnlyNew)
+	needOffset := configuration.ShowOnlyNew
 	rKey := REACTION_KEY + reaction.PostId
 
 	post, err := p.API.GetPost(reaction.PostId)
@@ -87,11 +135,14 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 	userID := post.UserId
 
 	// Do not process reactions posts
-	if sentByPlugin, _ := post.GetProp("sent_by_plugin").(bool); sentByPlugin {
+	if sentByPlugin, _ := post.GetProp(propSentByPlugin).(bool); sentByPlugin {
 		return
 	}
-	// Skip if user is tunrned off notifications by command
+	// Skip if user is turned off notifications by command
 	if isTurnedOff, _ := p.API.KVGet(REACTION_OFF_KEY + userID); isTurnedOff != nil {
+		return
+	}
+	if !p.notifiable(post) {
 		return
 	}
 
@@ -115,7 +166,7 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 		return
 	}
 
-	// Skip youself initialization but allow update
+	// Skip yourself initialization but allow update
 	if userID == reaction.UserId && rPostID == "" {
 		return
 	}
@@ -131,10 +182,11 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 		return
 	}
 
-	var offset int64 = 0
+	var offset int64
+	var rPost *model.Post
 
 	if rPostID != "" {
-		rPost, err := p.API.GetPost(rPostID)
+		rPost, err = p.API.GetPost(rPostID)
 		if err != nil {
 			p.API.LogError(
 				"Could not find previous post",
@@ -142,10 +194,11 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 				"error", err.Error(),
 			)
 			rPostID = ""
+			rPost = nil
 		} else {
-			strOffset, _ := rPost.GetProp("reaction_offset").(string)
-			if pOffset, err := strconv.Atoi(strOffset); err == nil {
-				offset = int64(pOffset)
+			strOffset, _ := rPost.GetProp(propReactionOffset).(string)
+			if pOffset, convErr := strconv.ParseInt(strOffset, 10, 64); convErr == nil {
+				offset = pOffset
 			}
 		}
 	}
@@ -164,16 +217,19 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 	postURL := fmt.Sprintf("%s/_redirect/pl/%s", *p.API.GetConfig().ServiceSettings.SiteURL, reaction.PostId)
 	msg = fmt.Sprintf("%s\n%s", msg, postURL)
 
-	// No pushed yet, will create new post
-	if rPostID == "" {
-		post, err := p.API.CreatePost(&model.Post{
+	props := map[string]any{
+		propSentByPlugin:   true,
+		propReactionOffset: strconv.FormatInt(offset, 10),
+		propReactionPostID: reaction.PostId,
+	}
+
+	if rPost == nil {
+		// No pushed yet, will create new post
+		created, err := p.API.CreatePost(&model.Post{
 			ChannelId: channel.Id,
-			UserId: p.botID,
-			Message: msg,
-			Props: map[string]any{
-				"sent_by_plugin": true,
-				"reaction_offset": fmt.Sprintf("%d", offset),
-			},
+			UserId:    p.botID,
+			Message:   msg,
+			Props:     props,
 		})
 		if err != nil {
 			p.API.LogError(
@@ -183,19 +239,12 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 			)
 			return
 		}
-		rPostID = post.Id
-	// Notification already exist, just update it
+		rPostID = created.Id
 	} else {
-		post, err := p.API.UpdatePost(&model.Post{
-			Id: rPostID,
-			ChannelId: channel.Id,
-			Message: msg,
-			Props: map[string]any{
-				"sent_by_plugin": true,
-				"reaction_offset": fmt.Sprintf("%d", offset),
-			},
-		})
-		if err != nil {
+		// Notification already exist, just update it
+		rPost.Message = msg
+		rPost.SetProps(props)
+		if _, err := p.API.UpdatePost(rPost); err != nil {
 			p.API.LogError(
 				"Failed to update post",
 				"user_id", userID,
@@ -204,9 +253,8 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 			)
 			return
 		}
-
-		rPostID = post.Id
 	}
+
 	// Mark post for delay notifications
 	if err = p.API.KVSetWithExpiry(rKey, []byte(rPostID), delay); err != nil {
 		p.API.LogError(

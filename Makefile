@@ -244,7 +244,9 @@ ifneq ($(HAS_WEBAPP),)
 	mkdir -p dist/$(PLUGIN_ID)/webapp
 	cp -r webapp/dist dist/$(PLUGIN_ID)/webapp/
 endif
-	cd dist && tar -cvzf $(BUNDLE_NAME) $(PLUGIN_ID)
+	# COPYFILE_DISABLE: macOS tar must not add AppleDouble "._*" entries (the server then finds two
+	# top-level entries and no manifest). Other tars ignore the variable.
+	cd dist && COPYFILE_DISABLE=1 tar --no-xattrs --exclude .DS_Store -cvzf $(BUNDLE_NAME) $(PLUGIN_ID)
 
 	@echo plugin built at: dist/$(BUNDLE_NAME)
 

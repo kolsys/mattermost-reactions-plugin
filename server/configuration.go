@@ -4,8 +4,6 @@ import (
 	"reflect"
 
 	"github.com/pkg/errors"
-	"github.com/mattermost/mattermost/server/public/model"
-	"github.com/mattermost/mattermost/server/public/pluginapi"
 )
 
 // configuration captures the plugin's external configuration as exposed in the Mattermost server
@@ -55,10 +53,6 @@ func (p *Plugin) getConfiguration() *configuration {
 // certainly means that the configuration was modified without being cloned and may result in
 // an unsafe access.
 func (p *Plugin) setConfiguration(configuration *configuration) {
-	if p.client == nil {
-		p.client = pluginapi.NewClient(p.API, p.Driver)
-	}
-
 	p.configurationLock.Lock()
 	defer p.configurationLock.Unlock()
 
@@ -72,17 +66,6 @@ func (p *Plugin) setConfiguration(configuration *configuration) {
 
 		panic("setConfiguration called with the existing configuration")
 	}
-
-	botID, ensureBotError := p.client.Bot.EnsureBot(&model.Bot{
-		Username:    "reactions",
-		DisplayName: "Reactions",
-		Description: "A bot account created by the Mattermost reactions plugin.",
-	}, pluginapi.ProfileImagePath("/assets/icon.png"))
-	if ensureBotError != nil {
-		panic(ensureBotError)
-	}
-
-	p.botID = botID
 
 	p.configuration = configuration
 }
