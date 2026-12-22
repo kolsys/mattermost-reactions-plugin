@@ -33,7 +33,7 @@ the bot, so that channel is not listed among the direct messages there. The mobi
 notifications as messages from the bot. After `/reactions off` the entry is gone and the channel with the bot
 is an ordinary direct message again.
 
-Tested with Mattermost 10.11, 11.7 and 12.2.
+Requires Mattermost 10.11 or later. Tested with Mattermost 10.11, 11.7 and 12.2.
 
 
 ## Changelog

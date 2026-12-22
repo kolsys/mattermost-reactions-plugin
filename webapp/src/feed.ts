@@ -14,17 +14,68 @@ export type FeedResponse = {
     has_more: boolean;
 };
 
+export type Reaction = {
+    user_id: string;
+    emoji_name: string;
+    create_at: number;
+};
+
 export type Post = {
     id: string;
     channel_id: string;
+    user_id?: string;
     message: string;
+    create_at?: number;
     delete_at?: number;
+    metadata?: {reactions?: Reaction[]};
+};
+
+export type EmojiCount = {
+    name: string;
+    count: number;
 };
 
 export type Card = {
     item: FeedItem;
     post?: Post; // absent when the post is deleted or the user can no longer read it
 };
+
+// The first line of a notification, as the server writes it: "<who> reacted to your message".
+const REACTED_SUFFIX = ' reacted to your message';
+
+// whoReacted is the "<who>" of a notification: "@alice", "@alice and @bob", "@alice and several
+// others". '' when the first line is not in that form (all reactions were removed, for one).
+export function whoReacted(message: string): string {
+    const first = message.split('\n')[0].trim();
+    return first.endsWith(REACTED_SUFFIX) ? first.slice(0, -REACTED_SUFFIX.length) : '';
+}
+
+// notificationEmojis reads the second line of a notification, ":+1: 2 :heart: 1": the reactions
+// the notification was about.
+export function notificationEmojis(message: string): EmojiCount[] {
+    const line = message.split('\n')[1] || '';
+    const found: EmojiCount[] = [];
+    const pattern = /:([^:\s]+):\s+(\d+)/g;
+    for (let match = pattern.exec(line); match; match = pattern.exec(line)) {
+        found.push({name: match[1], count: Number(match[2])});
+    }
+    return found;
+}
+
+// reactionCounts groups a post's reactions by emoji, in the order the emojis first appeared.
+export function reactionCounts(reactions: Reaction[] | undefined): EmojiCount[] {
+    const sorted = (reactions || []).slice().sort((a, b) => a.create_at - b.create_at);
+    const counts: EmojiCount[] = [];
+    for (const reaction of sorted) {
+        const known = counts.find((c) => c.name === reaction.emoji_name);
+        if (known) {
+            known.count++;
+        } else {
+            counts.push({name: reaction.emoji_name, count: 1});
+        }
+    }
+    return counts;
+}
 
 // directChannelName is the name the server gives the direct channel of two users.
 export function directChannelName(userA: string, userB: string): string {
@@ -49,6 +100,11 @@ export const SIDEBAR_SCROLL_VAR = '--reactions-sidebar-scroll';
 // so the order of its parts can be changed: the plugins' part goes right below "Threads".
 export function sidebarCss(channelName: string): string {
     return [
+        // the reaction emoji shown large beside a message of the list, where an avatar would be
+        '.reactions-plugin-emoji .emoticon { width: 36px !important; height: 36px !important; min-width: 36px; min-height: 36px; background-size: contain; vertical-align: top; }',
+        // formatted text comes as paragraphs; in a line of text and in a reaction pill it has to flow
+        '.reactions-plugin-inline p, .reactions-plugin-pill p { display: inline; margin: 0; }',
+        '.reactions-plugin-pill .emoticon { width: 16px !important; height: 16px !important; min-width: 16px; min-height: 16px; background-size: contain; vertical-align: text-bottom; }',
         `li.SidebarChannel:has(#sidebarItem_${channelName}) {`,
         `    position: fixed; top: calc(var(${SIDEBAR_SCROLL_VAR}, 0px) + 120px);`,
         '    height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden;',

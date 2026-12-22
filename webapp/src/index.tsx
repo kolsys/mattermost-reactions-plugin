@@ -1,7 +1,7 @@
 import manifest from './manifest';
 import {INFO_LOADED, getBotUserId, getFeedChannelId, isEnabled, loadInfo, setEnabled} from './client';
 import ChannelOverlay from './components/channel_overlay';
-import {FEED_CHANGED} from './components/feed';
+import {FEED_CHANGED, forgetFeed} from './components/feed';
 import SidebarLink from './components/sidebar_link';
 import {SIDEBAR_SCROLL_VAR, directChannelName, sidebarCss} from './feed';
 
@@ -79,6 +79,7 @@ class Plugin {
     // through the registry it removes itself, the rest is undone here.
     uninitialize() {
         setEnabled(false);
+        forgetFeed();
         this.cleanup.forEach((undo) => undo());
         this.cleanup = [];
     }

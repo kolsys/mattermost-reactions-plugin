@@ -1,10 +1,30 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {apiUrl, buildCards, csrfToken, directChannelName, formatTime, mergeItems, missingPostIds, sidebarCss} from './feed';
+import {apiUrl, buildCards, csrfToken, directChannelName, formatTime, mergeItems, missingPostIds, notificationEmojis, reactionCounts, sidebarCss, whoReacted} from './feed';
 import type {FeedItem, Post} from './feed';
 
 const item = (id: string, postId: string, createAt: number, message = 'm'): FeedItem => ({id, post_id: postId, message, create_at: createAt, update_at: createAt});
+
+test('whoReacted takes the names out of the notification text', () => {
+    assert.equal(whoReacted('@alice reacted to your message\n:+1: 1'), '@alice');
+    assert.equal(whoReacted('@alice and @bob reacted to your message\n:+1: 2'), '@alice and @bob');
+    assert.equal(whoReacted('@alice and several others reacted to your message'), '@alice and several others');
+    assert.equal(whoReacted('(Reactions deleted)'), '');
+});
+
+test('notificationEmojis reads the counters line', () => {
+    assert.deepEqual(notificationEmojis('@alice reacted to your message\n:+1: 2 :heart: 1 :white_check_mark: 10'),
+        [{name: '+1', count: 2}, {name: 'heart', count: 1}, {name: 'white_check_mark', count: 10}]);
+    assert.deepEqual(notificationEmojis('@alice reacted to your message\n:+1: 1 '), [{name: '+1', count: 1}], 'old notifications end with a space');
+    assert.deepEqual(notificationEmojis('@alice reacted to your message'), []);
+});
+
+test('reactionCounts groups by emoji in the order they first appeared', () => {
+    const r = (emoji: string, at: number) => ({user_id: 'u' + at, emoji_name: emoji, create_at: at});
+    assert.deepEqual(reactionCounts([r('heart', 30), r('+1', 10), r('heart', 20), r('+1', 40)]), [{name: '+1', count: 2}, {name: 'heart', count: 2}]);
+    assert.deepEqual(reactionCounts(undefined), []);
+});
 
 test('directChannelName orders the two ids like the server does', () => {
     assert.equal(directChannelName('bbb', 'aaa'), 'aaa__bbb');

@@ -6,7 +6,7 @@
     "support_url": "https://github.com/kolsys/mattermost-reactions/issues",
     "icon_path": "assets/icon.svg",
     "version": "0.1.5",
-    "min_server_version": "6.2.1",
+    "min_server_version": "10.11.0",
     "server": {
         "executables": {
             "linux-amd64": "server/dist/plugin-linux-amd64",
