@@ -1,14 +1,54 @@
-name: ci
-# Builds release tags only: lint, tests and the plugin bundle (kept as the "dist" artifact of the run).
+name: release
+# On a version tag: check, test, build the plugin bundle and attach it to the GitHub release of that tag.
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write # to create the release and upload the bundle
 
 jobs:
-  plugin-ci:
-    uses: mattermost/actions-workflows/.github/workflows/plugin-ci.yml@main
-    secrets: inherit
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: The tag must be the version in plugin.json
+        run: test "v$(jq -r .version plugin.json)" = "$GITHUB_REF_NAME"
+
+      - name: Server checks and tests
+        run: |
+          make apply
+          go vet ./...
+          go test -race ./...
+
+      - name: Web app checks and tests
+        working-directory: webapp
+        run: |
+          npm ci
+          npm run check-types
+          npm test
+
+      - name: Build the bundle
+        run: make dist
+
+      - name: Attach the bundle to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --title "$GITHUB_REF_NAME" --generate-notes
+          fi
