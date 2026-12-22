@@ -2,10 +2,9 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 import {Link} from 'react-router-dom';
 
-import {fetchFeed, fetchPosts, markRead} from '../client';
-import {buildCards, formatTime, mergeItems, missingPostIds} from '../feed';
+import {fetchFeed, fetchPosts, getBotUserId, markRead} from '../client';
+import {apiUrl, buildCards, formatTime, mergeItems, missingPostIds} from '../feed';
 import type {Card, FeedItem, Post} from '../feed';
-import {ReactionsIcon} from './sidebar_link';
 
 // Dispatched on window when the direct channel with the bot gets or changes a post.
 export const FEED_CHANGED = 'reactions-feed-changed';
@@ -123,7 +122,13 @@ export default function Feed() {
     return (
         <div style={{height: '100%', overflowY: 'auto', textAlign: 'left', background: 'var(--center-channel-bg)', color: 'var(--center-channel-color)'}}>
             <div style={{display: 'flex', alignItems: 'center', gap: 10, height: 56, padding: '0 20px', borderBottom: border}}>
-                <ReactionsIcon size={22}/>
+                <img
+                    src={apiUrl(window.basename, `/api/v4/users/${getBotUserId()}/image`)}
+                    width={28}
+                    height={28}
+                    alt=''
+                    style={{borderRadius: '50%'}}
+                />
                 <h2 style={{margin: 0, fontSize: 18, fontWeight: 600}}>{'Reactions'}</h2>
             </div>
             <div>

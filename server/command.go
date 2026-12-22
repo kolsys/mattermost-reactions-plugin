@@ -12,6 +12,10 @@ import (
 
 const commandTrigger = "reactions"
 
+// wsEventStatus tells the user's web apps that the user turned the notifications on or off. In the
+// web app the event is named custom_<plugin id>_status.
+const wsEventStatus = "status"
+
 
 // Register all your slash commands in the NewCommandHandler function.
 func (p *Plugin) RegisterCommands() {
@@ -59,6 +63,9 @@ func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (*mo
 			Text:         "Please, specify on to enable notifications or off to disable",
 		}, nil
 	}
+
+	// The web app shows or hides its "Reactions" entry right away, in all sessions of the user.
+	p.API.PublishWebSocketEvent(wsEventStatus, map[string]any{"enabled": status == "on"}, &model.WebsocketBroadcast{UserId: args.UserId})
 
 	return &model.CommandResponse{
 		Text: "The Reactions is turned " + status,

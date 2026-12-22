@@ -27,6 +27,14 @@ type fakeServer struct {
 	updated     int
 	createDelay time.Duration
 	clock       int64
+	events      []wsEvent
+}
+
+// wsEvent is a WebSocket event the plugin sent to one user.
+type wsEvent struct {
+	name    string
+	payload map[string]any
+	userID  string
 }
 
 const siteURL = "https://chat.example.com"
@@ -133,6 +141,23 @@ func newTestPlugin(t *testing.T) (*Plugin, *fakeServer) {
 			list.AddOrder(inChannel[i].Id)
 		}
 		return list, nil
+	})
+	api.On("KVSet", mock.Anything, mock.Anything).Return(func(key string, value []byte) *model.AppError {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.kv[key] = value
+		return nil
+	})
+	api.On("KVDelete", mock.Anything).Return(func(key string) *model.AppError {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.kv, key)
+		return nil
+	})
+	api.On("PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.events = append(s.events, wsEvent{args.String(0), args.Get(1).(map[string]any), args.Get(2).(*model.WebsocketBroadcast).UserId})
 	})
 	config := &model.Config{}
 	config.ServiceSettings.SiteURL = model.NewString(siteURL)
@@ -480,7 +505,15 @@ func TestServeHTTP(t *testing.T) {
 		p, s := newTestPlugin(t)
 
 		assert.Equal(t, http.StatusUnauthorized, get(p, http.MethodGet, "/api/v1/info", "").Code)
-		assert.JSONEq(t, `{"bot_user_id": "`+p.botID+`", "bot_username": "reactions"}`, get(p, http.MethodGet, "/api/v1/info", s.addUser("author")).Body.String())
+		assert.JSONEq(t, `{"bot_user_id": "`+p.botID+`", "bot_username": "reactions", "enabled": true}`, get(p, http.MethodGet, "/api/v1/info", s.addUser("author")).Body.String())
+	})
+
+	t.Run("info says when the user has turned the notifications off", func(t *testing.T) {
+		p, s := newTestPlugin(t)
+		user := s.addUser("author")
+		s.kv[REACTION_OFF_KEY+user] = []byte("1")
+
+		assert.JSONEq(t, `{"bot_user_id": "`+p.botID+`", "bot_username": "reactions", "enabled": false}`, get(p, http.MethodGet, "/api/v1/info", user).Body.String())
 	})
 
 	t.Run("returns the user's notifications, newest first", func(t *testing.T) {
@@ -550,6 +583,51 @@ func lastUserID(s *fakeServer, username string) string {
 		}
 	}
 	return ""
+}
+
+func TestExecuteCommand(t *testing.T) {
+	run := func(p *Plugin, userID, command string) *model.CommandResponse {
+		response, appErr := p.ExecuteCommand(nil, &model.CommandArgs{UserId: userID, Command: command})
+		require.Nil(t, appErr)
+		return response
+	}
+
+	t.Run("off stops the notifications and tells the user's web apps", func(t *testing.T) {
+		p, s := newTestPlugin(t)
+		author := s.addUser("author")
+		alice := s.addUser("alice")
+
+		run(p, author, "/reactions off")
+
+		assert.False(t, p.notificationsEnabled(author))
+		assert.True(t, p.notificationsEnabled(alice))
+		assert.Equal(t, []wsEvent{{wsEventStatus, map[string]any{"enabled": false}, author}}, s.events)
+
+		p.CheckFeedMessage(s.react(s.addPost(author).Id, alice, "+1"))
+		assert.Empty(t, s.notifications(author))
+	})
+
+	t.Run("on brings them back", func(t *testing.T) {
+		p, s := newTestPlugin(t)
+		author := s.addUser("author")
+		run(p, author, "/reactions off")
+
+		run(p, author, "/reactions ON")
+
+		assert.True(t, p.notificationsEnabled(author))
+		assert.Equal(t, wsEvent{wsEventStatus, map[string]any{"enabled": true}, author}, s.events[len(s.events)-1])
+	})
+
+	t.Run("anything else changes nothing and sends nothing", func(t *testing.T) {
+		p, s := newTestPlugin(t)
+		author := s.addUser("author")
+
+		assert.Contains(t, run(p, author, "/reactions").Text, "specify")
+		assert.Contains(t, run(p, author, "/reactions maybe").Text, "specify")
+
+		assert.True(t, p.notificationsEnabled(author))
+		assert.Empty(t, s.events)
+	})
 }
 
 func TestKeyedMutex(t *testing.T) {

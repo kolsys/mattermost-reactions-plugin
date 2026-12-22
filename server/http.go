@@ -39,6 +39,9 @@ type feedResponse struct {
 type infoResponse struct {
 	BotUserID   string `json:"bot_user_id"`
 	BotUsername string `json:"bot_username"`
+	// Enabled is false when the user has turned the notifications off: the web app then leaves
+	// the sidebar as it is, without the "Reactions" entry.
+	Enabled bool `json:"enabled"`
 }
 
 var permalinkPostID = regexp.MustCompile(`/_redirect/pl/([a-z0-9]{26})`)
@@ -62,7 +65,7 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 
 	if r.URL.Path == "/api/v1/info" {
 		// The web app finds the direct channel with the bot by this id.
-		writeJSON(p, w, infoResponse{BotUserID: p.botID, BotUsername: botUsername})
+		writeJSON(p, w, infoResponse{BotUserID: p.botID, BotUsername: botUsername, Enabled: p.notificationsEnabled(userID)})
 		return
 	}
 

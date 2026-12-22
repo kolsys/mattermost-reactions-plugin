@@ -1,18 +1,20 @@
 import {useEffect, useState} from 'react';
 import {useSelector} from 'react-redux';
 
-import {INFO_LOADED, getBotUserId} from './client';
+import {INFO_LOADED, getBotUserId, isEnabled} from './client';
 import {directChannelName} from './feed';
 
 // The direct channel with the bot is what the "Reactions" entry stands for in the web app.
 
+// The bot's user id while the plugin is on for this user, '' otherwise.
 function useBotUserId(): string {
-    const [id, setId] = useState(getBotUserId());
+    const read = () => (isEnabled() ? getBotUserId() : '');
+    const [id, setId] = useState(read());
     useEffect(() => {
-        const loaded = () => setId(getBotUserId());
-        window.addEventListener(INFO_LOADED, loaded);
-        loaded();
-        return () => window.removeEventListener(INFO_LOADED, loaded);
+        const changed = () => setId(read());
+        window.addEventListener(INFO_LOADED, changed);
+        changed();
+        return () => window.removeEventListener(INFO_LOADED, changed);
     }, []);
     return id;
 }
@@ -36,7 +38,10 @@ function findBotChannelId(state: any, botUserId: string): string {
 
 // useBotChannel tells whether the channel on screen is the one with the bot, and how many unread
 // notifications it holds.
-export function useBotChannel(): {open: boolean; unread: number} {
+//
+// When the user has turned the notifications off, the channel is an ordinary one again: enabled is
+// false and the plugin shows nothing of its own.
+export function useBotChannel(): {enabled: boolean; open: boolean; unread: number} {
     const botUserId = useBotUserId();
     const open = useSelector((state: any) => {
         const id = findBotChannelId(state, botUserId);
@@ -46,5 +51,5 @@ export function useBotChannel(): {open: boolean; unread: number} {
         const membership = state.entities.channels.myMembers[findBotChannelId(state, botUserId)];
         return membership ? membership.mention_count || 0 : 0;
     });
-    return {open, unread};
+    return {enabled: Boolean(botUserId), open, unread};
 }

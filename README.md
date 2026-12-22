@@ -30,7 +30,10 @@ To completely turn off notifications you can use `/reactions` command.
 In the web and desktop apps the **Reactions** entry of the channel sidebar, below **Threads**, opens the list
 of reactions to your messages and shows how many are unread. The entry stands for the direct channel with
 the bot, so that channel is not listed among the direct messages there. The mobile apps show the
-notifications as messages from the bot.
+notifications as messages from the bot. After `/reactions off` the entry is gone and the channel with the bot
+is an ordinary direct message again.
+
+Tested with Mattermost 10.11, 11.7 and 12.2.
 
 
 ## Changelog

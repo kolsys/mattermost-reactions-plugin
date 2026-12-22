@@ -5,16 +5,7 @@ import {Link} from 'react-router-dom';
 import {useBotChannel} from '../bot_channel';
 import {getBotUsername} from '../client';
 
-// The icon of the entry, from the web app's icon font: one colour, themed, like the icons of its own
-// sidebar entries. (The bot keeps its coloured avatar, which the mobile apps show.)
-export function ReactionsIcon({size = 18}: {size?: number}) {
-    return (
-        <i
-            className='icon-bullhorn-outline'
-            style={{display: 'inline-flex', margin: '0 -0.2em', fontSize: size, lineHeight: 1}}   // the icon font pads its glyphs by 0.2em
-        />
-    );
-}
+import ReactionsIcon from './icon';
 
 // The "Reactions" entry of the channel sidebar. It opens the direct channel with the bot, whose own
 // row is hidden (see sidebarCss), and shows that channel's unread count. It uses the markup and the
@@ -24,9 +15,9 @@ export default function SidebarLink() {
         const teams = state.entities.teams;
         return teams.teams[teams.currentTeamId]?.name || '';
     });
-    const {open, unread} = useBotChannel();
+    const {enabled, open, unread} = useBotChannel();
     const botUsername = getBotUsername();
-    if (!teamName || !botUsername) {
+    if (!enabled || !teamName || !botUsername) {
         return null;
     }
     return (

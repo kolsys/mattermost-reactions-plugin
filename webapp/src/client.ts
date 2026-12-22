@@ -4,7 +4,7 @@ import type {FeedResponse, Post} from './feed';
 
 export const FEED_PAGE_SIZE = 30;
 
-// Dispatched on window once the bot's user id is known.
+// Dispatched on window when what is known about the bot or the user's settings changes.
 export const INFO_LOADED = 'reactions-info-loaded';
 
 // The direct channel with the bot, known after the first feed request. The WebSocket handler in
@@ -12,6 +12,7 @@ export const INFO_LOADED = 'reactions-info-loaded';
 let feedChannelId = '';
 let botUserId = '';
 let botUsername = '';
+let enabled = false;
 
 export function getFeedChannelId(): string {
     return feedChannelId;
@@ -25,6 +26,17 @@ export function getBotUsername(): string {
     return botUsername;
 }
 
+// isEnabled is false until the server has answered, and when the user has turned the notifications
+// off with /reactions off: then the plugin leaves the web app as it is.
+export function isEnabled(): boolean {
+    return enabled;
+}
+
+export function setEnabled(value: boolean): void {
+    enabled = value;
+    window.dispatchEvent(new Event(INFO_LOADED));
+}
+
 async function request(path: string, init?: RequestInit) {
     const response = await fetch(apiUrl(window.basename, path), {
         credentials: 'same-origin',
@@ -32,6 +44,11 @@ async function request(path: string, init?: RequestInit) {
         headers: {'X-Requested-With': 'XMLHttpRequest', ...(init && init.headers)},
     });
     if (!response.ok) {
+        // The plugin's own API is gone: the plugin was disabled, removed or replaced by a version
+        // without it, and the web app keeps this code until the page is reloaded. Stand down.
+        if (response.status === 404 && path.startsWith(`/plugins/${manifest.id}/`)) {
+            setEnabled(false);
+        }
         throw new Error(`${path}: HTTP ${response.status}`);
     }
     return response.json();
@@ -49,7 +66,7 @@ export async function loadInfo(): Promise<void> {
     const info = await request(`/plugins/${manifest.id}/api/v1/info`);
     botUserId = info.bot_user_id || '';
     botUsername = info.bot_username || '';
-    window.dispatchEvent(new Event(INFO_LOADED));
+    setEnabled(Boolean(info.enabled));
 }
 
 export async function fetchFeed(page: number): Promise<FeedResponse> {

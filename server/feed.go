@@ -91,6 +91,12 @@ func (p *Plugin) buildReactionsMessage(reactions []*model.Reaction, userID strin
 	return fmt.Sprintf("%s reacted to your message\n%s", who, strings.Join(counters, " "))
 }
 
+// notificationsEnabled reports whether the user has not turned the notifications off (/reactions off).
+func (p *Plugin) notificationsEnabled(userID string) bool {
+	isTurnedOff, _ := p.API.KVGet(REACTION_OFF_KEY + userID)
+	return isTurnedOff == nil
+}
+
 // notifiable reports whether reactions to the post should notify its author. Posts of bots, of
 // incoming webhooks and system messages have no person behind them who wrote the text.
 func (p *Plugin) notifiable(post *model.Post) bool {
@@ -139,7 +145,7 @@ func (p *Plugin) CheckFeedMessage(reaction *model.Reaction) {
 		return
 	}
 	// Skip if user is turned off notifications by command
-	if isTurnedOff, _ := p.API.KVGet(REACTION_OFF_KEY + userID); isTurnedOff != nil {
+	if !p.notificationsEnabled(userID) {
 		return
 	}
 	if !p.notifiable(post) {

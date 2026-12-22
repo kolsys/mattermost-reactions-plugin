@@ -13,7 +13,8 @@ const CHANNEL_VIEW_ID = 'channel_view';
 // has on screen, so the sidebar, the unread counters and the history work as for any channel; and
 // were this overlay ever not shown, the user would see the channel itself.
 export default function ChannelOverlay() {
-    const {open} = useBotChannel();
+    const {enabled, open: channelOpen} = useBotChannel();
+    const open = enabled && channelOpen;
     const [container, setContainer] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
