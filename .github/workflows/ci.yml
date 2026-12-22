@@ -1,9 +1,21 @@
 name: release
-# On a version tag: check, test, build the plugin bundle and attach it to the GitHub release of that tag.
+# For a version tag: check, test, build the plugin bundle and attach it to the GitHub release of that tag.
+# Starts when the tag is pushed, when a release is published in the GitHub interface (a tag made by that
+# form does not start the push trigger), or by hand for a tag that already exists.
 on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build, for example v0.1.5
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
 
 permissions:
   contents: write # to create the release and upload the bundle
@@ -11,8 +23,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }} # the tag, also when a branch has the same name
 
       - uses: actions/setup-go@v5
         with:
@@ -25,7 +41,7 @@ jobs:
           cache-dependency-path: webapp/package-lock.json
 
       - name: The tag must be the version in plugin.json
-        run: test "v$(jq -r .version plugin.json)" = "$GITHUB_REF_NAME"
+        run: test "v$(jq -r .version plugin.json)" = "$TAG"
 
       - name: Server checks and tests
         run: |
@@ -47,13 +63,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.tar.gz --clobber
           else
-            notes="docs/release-notes/$GITHUB_REF_NAME.md"
+            notes="docs/release-notes/$TAG.md"
             if [ -f "$notes" ]; then
-              gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --title "$GITHUB_REF_NAME" --notes-file "$notes"
+              gh release create "$TAG" dist/*.tar.gz --verify-tag --title "$TAG" --notes-file "$notes"
             else
-              gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --title "$GITHUB_REF_NAME" --generate-notes
+              gh release create "$TAG" dist/*.tar.gz --verify-tag --title "$TAG" --generate-notes
             fi
           fi

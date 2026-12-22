@@ -137,9 +137,10 @@ To disable this behaviour, manually populate and maintain the `version` field.
 
 ## How to Release
 
-Set the version in `plugin.json`, commit, then tag the commit `v<version>` and push the tag. The `release`
-workflow checks that the tag matches the version, runs the tests, builds the bundle and attaches it to the
-GitHub release of that tag (creating the release if there is none yet).
+Set the version in `plugin.json`, commit, then tag the commit `v<version>` and push the tag, or publish a
+release with that tag in the GitHub interface. The `release` workflow checks that the tag matches the version,
+runs the tests, builds the bundle and attaches it to the GitHub release of that tag (creating the release if
+there is none yet). To build a tag once more, start the workflow by hand in the Actions tab and give it the tag.
 
 The text of a new release is taken from `docs/release-notes/v<version>.md` when that file exists, otherwise
 GitHub generates it from the commits.
