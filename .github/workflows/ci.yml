@@ -1,4 +1,4 @@
-name: release
+name: Release
 # For a version tag: check, test, build the plugin bundle and attach it to the GitHub release of that tag.
 # Starts when the tag is pushed, when a release is published in the GitHub interface (a tag made by that
 # form does not start the push trigger), or by hand for a tag that already exists.
@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   release:
+    name: Build and attach the bundle
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
