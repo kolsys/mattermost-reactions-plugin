@@ -27,8 +27,30 @@ By integrating this plugin into your Mattermost instance, you can significantly 
 
 To completely turn off notifications you can use `/reactions` command.
 
+In the web and desktop apps the **Reactions** entry of the channel sidebar, below **Threads**, opens the list
+of reactions to your messages and shows how many are unread. The entry stands for the direct channel with
+the bot, so that channel is not listed among the direct messages there. The mobile apps show the
+notifications as messages from the bot. After `/reactions off` the entry is gone and the channel with the bot
+is an ordinary direct message again.
+
+![The Reactions list in the web app](docs/reactions.png)
+
+Requires Mattermost 10.11 or later. Tested with Mattermost 10.11, 11.7 and 12.2.
+
 
 ## Changelog
+
+**v0.1.5**
+
+* Add a Reactions entry to the channel sidebar of the web and desktop apps, below Threads, with an unread counter
+* Show the reactions as a list of cards: who reacted and where, the message, its reactions and a link to it
+* Hide the direct channel with the bot in the web and desktop apps, the Reactions entry stands for it
+* `/reactions off` removes the entry at once, without reloading the app
+* Fix duplicate notifications when several reactions arrive at the same moment
+* Keep the order of names and emojis when a notification is updated
+* Do not notify about reactions to posts of bots, incoming webhooks and system messages
+* Do not leave an empty `@` when a user cannot be loaded
+* Require Mattermost 10.11 or later
 
 **v0.1.3**
 
@@ -115,40 +137,9 @@ To disable this behaviour, manually populate and maintain the `version` field.
 
 ## How to Release
 
-To trigger a release, follow these steps:
+Set the version in `plugin.json`, commit, then tag the commit `v<version>` and push the tag. The `release`
+workflow checks that the tag matches the version, runs the tests, builds the bundle and attaches it to the
+GitHub release of that tag (creating the release if there is none yet).
 
-1. **For Patch Release:** Run the following command:
-    ```
-    make patch
-    ```
-   This will release a patch change.
-
-2. **For Minor Release:** Run the following command:
-    ```
-    make minor
-    ```
-   This will release a minor change.
-
-3. **For Major Release:** Run the following command:
-    ```
-    make major
-    ```
-   This will release a major change.
-
-4. **For Patch Release Candidate (RC):** Run the following command:
-    ```
-    make patch-rc
-    ```
-   This will release a patch release candidate.
-
-5. **For Minor Release Candidate (RC):** Run the following command:
-    ```
-    make minor-rc
-    ```
-   This will release a minor release candidate.
-
-6. **For Major Release Candidate (RC):** Run the following command:
-    ```
-    make major-rc
-    ```
-   This will release a major release candidate.
+The text of a new release is taken from `docs/release-notes/v<version>.md` when that file exists, otherwise
+GitHub generates it from the commits.

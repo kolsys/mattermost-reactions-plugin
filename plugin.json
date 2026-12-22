@@ -5,8 +5,8 @@
     "homepage_url": "https://github.com/kolsys/mattermost-reactions",
     "support_url": "https://github.com/kolsys/mattermost-reactions/issues",
     "icon_path": "assets/icon.svg",
-    "version": "0.1.3",
-    "min_server_version": "6.2.1",
+    "version": "0.1.5",
+    "min_server_version": "10.11.0",
     "server": {
         "executables": {
             "linux-amd64": "server/dist/plugin-linux-amd64",
@@ -15,6 +15,9 @@
             "darwin-arm64": "server/dist/plugin-darwin-arm64",
             "windows-amd64": "server/dist/plugin-windows-amd64.exe"
         }
+    },
+    "webapp": {
+        "bundle_path": "webapp/dist/main.js"
     },
     "settings_schema": {
         "header": "",
