@@ -33,6 +33,8 @@ the bot, so that channel is not listed among the direct messages there. The mobi
 notifications as messages from the bot. After `/reactions off` the entry is gone and the channel with the bot
 is an ordinary direct message again.
 
+![The Reactions list in the web app](docs/reactions.png)
+
 Requires Mattermost 10.11 or later. Tested with Mattermost 10.11, 11.7 and 12.2.
 
 
@@ -40,11 +42,15 @@ Requires Mattermost 10.11 or later. Tested with Mattermost 10.11, 11.7 and 12.2.
 
 **v0.1.5**
 
-* Add a Reactions entry to the channel sidebar of the web and desktop apps
+* Add a Reactions entry to the channel sidebar of the web and desktop apps, below Threads, with an unread counter
+* Show the reactions as a list of cards: who reacted and where, the message, its reactions and a link to it
+* Hide the direct channel with the bot in the web and desktop apps, the Reactions entry stands for it
+* `/reactions off` removes the entry at once, without reloading the app
 * Fix duplicate notifications when several reactions arrive at the same moment
 * Keep the order of names and emojis when a notification is updated
 * Do not notify about reactions to posts of bots, incoming webhooks and system messages
 * Do not leave an empty `@` when a user cannot be loaded
+* Require Mattermost 10.11 or later
 
 **v0.1.3**
 
@@ -134,3 +140,6 @@ To disable this behaviour, manually populate and maintain the `version` field.
 Set the version in `plugin.json`, commit, then tag the commit `v<version>` and push the tag. The `release`
 workflow checks that the tag matches the version, runs the tests, builds the bundle and attaches it to the
 GitHub release of that tag (creating the release if there is none yet).
+
+The text of a new release is taken from `docs/release-notes/v<version>.md` when that file exists, otherwise
+GitHub generates it from the commits.
