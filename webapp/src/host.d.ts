@@ -5,6 +5,11 @@ declare module 'react-redux' {
     export function useSelector<T>(selector: (state: any) => T): T;
 }
 
+declare module 'react-dom' {
+    import type {ReactNode, ReactPortal} from 'react';
+    export function createPortal(children: ReactNode, container: Element): ReactPortal;
+}
+
 declare module 'react-router-dom' {
     import type {ComponentType} from 'react';
     export const Link: ComponentType<any>;

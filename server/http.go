@@ -36,11 +36,16 @@ type feedResponse struct {
 	HasMore   bool       `json:"has_more"`
 }
 
+type infoResponse struct {
+	BotUserID   string `json:"bot_user_id"`
+	BotUsername string `json:"bot_username"`
+}
+
 var permalinkPostID = regexp.MustCompile(`/_redirect/pl/([a-z0-9]{26})`)
 
 // ServeHTTP serves the plugin's API under /plugins/<plugin id>/.
 func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/api/v1/feed" {
+	if r.URL.Path != "/api/v1/feed" && r.URL.Path != "/api/v1/info" {
 		http.NotFound(w, r)
 		return
 	}
@@ -55,6 +60,12 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if r.URL.Path == "/api/v1/info" {
+		// The web app finds the direct channel with the bot by this id.
+		writeJSON(p, w, infoResponse{BotUserID: p.botID, BotUsername: botUsername})
+		return
+	}
+
 	page := queryInt(r, "page", 0, 0, 1<<20)
 	perPage := queryInt(r, "per_page", feedDefaultPerPage, 1, feedMaxPerPage)
 
@@ -65,9 +76,13 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	writeJSON(p, w, feed)
+}
+
+func writeJSON(p *Plugin, w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(feed); err != nil {
-		p.API.LogError("Failed to write the reactions feed", "error", err.Error())
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		p.API.LogError("Failed to write a response", "error", err.Error())
 	}
 }
 

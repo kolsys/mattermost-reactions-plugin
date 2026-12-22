@@ -5,6 +5,7 @@ import {build} from 'esbuild';
 
 const hostGlobals = {
     react: 'React',
+    'react-dom': 'ReactDOM',
     'react-redux': 'ReactRedux',
     'react-router-dom': 'ReactRouterDom',
 };

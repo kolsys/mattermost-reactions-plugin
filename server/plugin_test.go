@@ -476,6 +476,13 @@ func TestServeHTTP(t *testing.T) {
 		assert.Equal(t, http.StatusMethodNotAllowed, get(p, http.MethodPost, "/api/v1/feed", user).Code)
 	})
 
+	t.Run("info names the bot, for a signed-in user only", func(t *testing.T) {
+		p, s := newTestPlugin(t)
+
+		assert.Equal(t, http.StatusUnauthorized, get(p, http.MethodGet, "/api/v1/info", "").Code)
+		assert.JSONEq(t, `{"bot_user_id": "`+p.botID+`", "bot_username": "reactions"}`, get(p, http.MethodGet, "/api/v1/info", s.addUser("author")).Body.String())
+	})
+
 	t.Run("returns the user's notifications, newest first", func(t *testing.T) {
 		p, s := newTestPlugin(t)
 		author := s.addUser("author")

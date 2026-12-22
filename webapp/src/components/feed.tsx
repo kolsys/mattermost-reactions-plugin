@@ -2,18 +2,13 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 import {Link} from 'react-router-dom';
 
-import {fetchFeed, fetchPosts} from '../client';
+import {fetchFeed, fetchPosts, markRead} from '../client';
 import {buildCards, formatTime, mergeItems, missingPostIds} from '../feed';
 import type {Card, FeedItem, Post} from '../feed';
+import {ReactionsIcon} from './sidebar_link';
 
 // Dispatched on window when the direct channel with the bot gets or changes a post.
 export const FEED_CHANGED = 'reactions-feed-changed';
-
-type Props = {
-    // 'page' is the plugin's own page, which the web app shows without the channel sidebar, so it
-    // gets a title and a link back; 'panel' is the right-hand sidebar, which has its own header.
-    mode: 'page' | 'panel';
-};
 
 const muted = 'rgba(var(--center-channel-color-rgb), 0.64)';
 const border = '1px solid rgba(var(--center-channel-color-rgb), 0.12)';
@@ -24,16 +19,15 @@ function Formatted({text}: {text: string}) {
     return <>{window.PostUtils.messageHtmlToComponent(html, {mentionHighlight: false}) as React.ReactNode}</>;
 }
 
+// One notification: where and when, who reacted with what, the message itself and a link to it.
+// The card is not a link as a whole: the texts inside have links of their own (mentions, URLs).
 function FeedCard({card, channelName}: {card: Card; channelName: string}) {
     const {item, post} = card;
     return (
-        <Link
-            to={'/_redirect/pl/' + item.post_id}
-            style={{display: 'block', padding: '12px 16px', borderBottom: border, color: 'inherit', textDecoration: 'none'}}
-        >
-            <div style={{display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, color: muted}}>
+        <div style={{padding: '12px 20px', borderBottom: border}}>
+            <div style={{display: 'flex', gap: 12, fontSize: 12, color: muted}}>
                 <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{channelName}</span>
-                <span style={{flexShrink: 0}}>{formatTime(item.update_at || item.create_at, Date.now())}</span>
+                <span style={{marginLeft: 'auto', flexShrink: 0}}>{formatTime(item.update_at || item.create_at, Date.now())}</span>
             </div>
             <div style={{margin: '4px 0'}}>
                 <Formatted text={item.message}/>
@@ -41,11 +35,14 @@ function FeedCard({card, channelName}: {card: Card; channelName: string}) {
             <div style={{maxHeight: 84, overflow: 'hidden', paddingLeft: 10, borderLeft: '3px solid rgba(var(--center-channel-color-rgb), 0.16)', color: muted}}>
                 {post ? <Formatted text={post.message}/> : 'The message is deleted or not available to you.'}
             </div>
-        </Link>
+            <div style={{marginTop: 6, fontSize: 12}}>
+                <Link to={'/_redirect/pl/' + item.post_id}>{'View message'}</Link>
+            </div>
+        </div>
     );
 }
 
-export default function Feed({mode}: Props) {
+export default function Feed() {
     const [items, setItems] = useState<FeedItem[]>([]);
     const [posts, setPosts] = useState<Record<string, Post>>({});
     const [nextPage, setNextPage] = useState(0);
@@ -56,11 +53,6 @@ export default function Feed({mode}: Props) {
     const alive = useRef(true);
 
     const channels = useSelector((state: any) => state.entities.channels.channels) || {};
-    const teamName = useSelector((state: any) => {
-        const teams = state.entities.teams;
-        return teams.teams[teams.currentTeamId]?.name || '';
-    });
-
     // Loads one page of the feed and the posts its items point to. Page 0 is also what a refresh
     // loads: it brings the new notifications and the changed text of the recent ones.
     const load = useCallback(async (page: number) => {
@@ -72,6 +64,8 @@ export default function Feed({mode}: Props) {
                 return;
             }
             setItems((current) => mergeItems(current, feed.items));
+            // The list is on screen: the notifications are seen, as if the bot's channel were open.
+            markRead(feed.channel_id).catch(() => undefined);
             if (page >= nextPage) {
                 setNextPage(page + 1);
                 setHasMore(feed.has_more);
@@ -127,14 +121,12 @@ export default function Feed({mode}: Props) {
     };
 
     return (
-        <div style={{height: '100%', overflowY: 'auto', background: 'var(--center-channel-bg)', color: 'var(--center-channel-color)'}}>
-            {mode === 'page' &&
-                <div style={{display: 'flex', alignItems: 'baseline', gap: 16, padding: '16px 16px 12px', borderBottom: border}}>
-                    <h2 style={{margin: 0, fontSize: 20}}>{'Reactions'}</h2>
-                    <Link to={'/' + teamName}>{'Back to channels'}</Link>
-                </div>
-            }
-            <div style={{maxWidth: mode === 'page' ? 800 : undefined}}>
+        <div style={{height: '100%', overflowY: 'auto', textAlign: 'left', background: 'var(--center-channel-bg)', color: 'var(--center-channel-color)'}}>
+            <div style={{display: 'flex', alignItems: 'center', gap: 10, height: 56, padding: '0 20px', borderBottom: border}}>
+                <ReactionsIcon size={22}/>
+                <h2 style={{margin: 0, fontSize: 18, fontWeight: 600}}>{'Reactions'}</h2>
+            </div>
+            <div>
                 {cards.map((card) => (
                     <FeedCard
                         key={card.item.id}

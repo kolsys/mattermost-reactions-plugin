@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {apiUrl, buildCards, csrfToken, formatTime, mergeItems, missingPostIds} from './feed';
+import {apiUrl, buildCards, csrfToken, directChannelName, formatTime, mergeItems, missingPostIds, sidebarCss} from './feed';
 import type {FeedItem, Post} from './feed';
 
 const item = (id: string, postId: string, createAt: number, message = 'm'): FeedItem => ({id, post_id: postId, message, create_at: createAt, update_at: createAt});
+
+test('directChannelName orders the two ids like the server does', () => {
+    assert.equal(directChannelName('bbb', 'aaa'), 'aaa__bbb');
+    assert.equal(directChannelName('aaa', 'bbb'), 'aaa__bbb');
+});
+
+test('sidebarCss hides the row of that channel only and moves the plugin part below Threads', () => {
+    const css = sidebarCss('aaa__bbb');
+    assert.ok(css.includes('li.SidebarChannel:has(#sidebarItem_aaa__bbb) {'));
+    assert.ok(!css.includes('display: none'), 'a removed row would bring "More unreads" up');
+    assert.ok(!css.includes('sidebarItem_threads'));
+    assert.ok(css.includes('.sidebar--left__icons { order: 1; }'));
+});
 
 test('apiUrl honours the subpath the web app is served from', () => {
     assert.equal(apiUrl(undefined, '/api/v4/posts/ids'), '/api/v4/posts/ids');

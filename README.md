@@ -27,16 +27,17 @@ By integrating this plugin into your Mattermost instance, you can significantly 
 
 To completely turn off notifications you can use `/reactions` command.
 
-In the web and desktop apps the **Reactions** entry at the top of the channel sidebar opens a page with the
-reactions to your messages. The same list opens beside a channel from the button in the channel header.
-The mobile apps show the notifications as messages from the bot.
+In the web and desktop apps the **Reactions** entry of the channel sidebar, below **Threads**, opens the list
+of reactions to your messages and shows how many are unread. The entry stands for the direct channel with
+the bot, so that channel is not listed among the direct messages there. The mobile apps show the
+notifications as messages from the bot.
 
 
 ## Changelog
 
 **v0.1.5**
 
-* Add a Reactions page and a right-hand panel in the web and desktop apps
+* Add a Reactions entry to the channel sidebar of the web and desktop apps
 * Fix duplicate notifications when several reactions arrive at the same moment
 * Keep the order of names and emojis when a notification is updated
 * Do not notify about reactions to posts of bots, incoming webhooks and system messages

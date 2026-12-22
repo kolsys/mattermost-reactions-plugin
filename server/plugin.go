@@ -27,11 +27,13 @@ type Plugin struct {
 	postLocks keyedMutex
 }
 
+const botUsername = "reactions"
+
 func (p *Plugin) OnActivate() error {
 	p.client = pluginapi.NewClient(p.API, p.Driver)
 
 	botID, err := p.client.Bot.EnsureBot(&model.Bot{
-		Username:    "reactions",
+		Username:    botUsername,
 		DisplayName: "Reactions",
 		Description: "A bot account created by the Mattermost reactions plugin.",
 	}, pluginapi.ProfileImagePath("/assets/icon.png"))

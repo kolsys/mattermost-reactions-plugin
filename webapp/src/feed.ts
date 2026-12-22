@@ -26,6 +26,39 @@ export type Card = {
     post?: Post; // absent when the post is deleted or the user can no longer read it
 };
 
+// directChannelName is the name the server gives the direct channel of two users.
+export function directChannelName(userA: string, userB: string): string {
+    return userA < userB ? `${userA}__${userB}` : `${userB}__${userA}`;
+}
+
+// The CSS variable that carries the scroll position of the channel list, see sidebarCss.
+export const SIDEBAR_SCROLL_VAR = '--reactions-sidebar-scroll';
+
+// sidebarCss adjusts the channel sidebar of the web app for the "Reactions" entry, which stands
+// for the direct channel with the bot.
+//
+// That channel's own row is hidden; it is found by the id the web app gives its link, and a row
+// that is not there is simply not matched. The row is not removed with "display: none": the sidebar
+// shows "More unreads" above or below the list by comparing the place of the first and last unread
+// rows with the scroll position, and a removed row measures as "at the very top", which would bring
+// "More unreads" up for nothing whenever there are unread reactions. So the row is emptied and
+// taken out of the flow to a place that always measures as on screen: the scroll position, which
+// index.tsx keeps in a CSS variable, plus a bit.
+//
+// The place the web app gives plugins is above its "Threads" entry; the sidebar is a flex column,
+// so the order of its parts can be changed: the plugins' part goes right below "Threads".
+export function sidebarCss(channelName: string): string {
+    return [
+        `li.SidebarChannel:has(#sidebarItem_${channelName}) {`,
+        `    position: fixed; top: calc(var(${SIDEBAR_SCROLL_VAR}, 0px) + 120px);`,
+        '    height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden;',
+        '    visibility: hidden; pointer-events: none;',
+        '}',
+        '#SidebarContainer > .sidebar--left__icons { order: 1; }',
+        '#SidebarContainer > .SidebarDrafts, #SidebarContainer > #sidebar-left, #SidebarContainer > #sidebar-left ~ * { order: 2; }',
+    ].join('\n');
+}
+
 // apiUrl builds a URL on this server: the web app may be served from a subpath.
 export function apiUrl(basename: string | undefined, path: string): string {
     const base = (basename || '').replace(/\/+$/, '');

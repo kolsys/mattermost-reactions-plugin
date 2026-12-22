@@ -1,29 +1,18 @@
-import React from 'react';
-
 import manifest from './manifest';
-import {getFeedChannelId} from './client';
-import Feed, {FEED_CHANGED} from './components/feed';
-import SidebarLink, {ReactionsIcon} from './components/sidebar_link';
-
-const FeedPage = () => <Feed mode='page'/>;
-const FeedPanel = () => <Feed mode='panel'/>;
+import {getBotUserId, getFeedChannelId, loadInfo} from './client';
+import ChannelOverlay from './components/channel_overlay';
+import {FEED_CHANGED} from './components/feed';
+import SidebarLink from './components/sidebar_link';
+import {SIDEBAR_SCROLL_VAR, directChannelName, sidebarCss} from './feed';
 
 class Plugin {
     initialize(registry: any, store: any) {
-        // /<team>/<plugin id>/feed
-        registry.registerNeedsTeamRoute('feed', FeedPage);
+        // The "Reactions" entry opens the direct channel with the bot; while that channel is open,
+        // the overlay shows the notifications as a list over it.
         registry.registerLeftSidebarHeaderComponent(SidebarLink);
+        registry.registerRootComponent(ChannelOverlay);
 
-        // The same list beside the channel, opened from the channel header.
-        const panel = registry.registerRightHandSidebarComponent(FeedPanel, 'Reactions');
-        registry.registerChannelHeaderButtonAction(
-            <ReactionsIcon size={16}/>,
-            () => store.dispatch(panel.toggleRHSPlugin),
-            'Reactions',
-            'Reactions to your messages',
-        );
-
-        // The feed is the bot's posts in the direct channel with it: refresh when one comes or changes.
+        // The feed is the bot's posts in that channel: refresh when one comes or changes.
         const feedChanged = (message: any) => {
             const channelId = message?.broadcast?.channel_id;
             if (channelId && channelId === getFeedChannelId()) {
@@ -33,6 +22,28 @@ class Plugin {
         for (const event of ['posted', 'post_edited', 'post_deleted']) {
             registry.registerWebSocketEventHandler(event, feedChanged);
         }
+
+        // The mobile apps do not load this code: there the channel with the bot stays in the list.
+        loadInfo().then(() => {
+            const me = store.getState().entities.users.currentUserId;
+            if (!me || !getBotUserId()) {
+                return;
+            }
+            const style = document.createElement('style');
+            style.id = 'reactions-plugin-sidebar';
+            style.textContent = sidebarCss(directChannelName(me, getBotUserId()));
+            document.head.appendChild(style);
+
+            // The scroll position of the channel list, for the hidden row (see sidebarCss). Scroll
+            // events do not bubble, so they are caught on the way down; this runs before the
+            // sidebar's own handler, which reads the row's place.
+            document.addEventListener('scroll', (event) => {
+                const target = event.target as HTMLElement;
+                if (target && target.closest && target.closest('#sidebar-left')) {
+                    document.documentElement.style.setProperty(SIDEBAR_SCROLL_VAR, target.scrollTop + 'px');
+                }
+            }, true);
+        }).catch(() => undefined);
     }
 }
 
